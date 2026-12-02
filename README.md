@@ -73,13 +73,13 @@ cp .env.example .env
 
 ```bash
 # Test on LoCoMo dataset (10 samples included)
-python test_fixed_memory.py --sample 0 --model gpt-4o-mini --max-questions 10 --category-to-test 1,2,3,4,5
+python scripts/test_fixed_memory.py --sample 0 --model gpt-4o-mini --max-questions 10 --category-to-test 1,2,3,4,5
 
 # Test specific question categories
-python test_fixed_memory.py --sample 0 --category-to-test 1  # Multi-hop only
+python scripts/test_fixed_memory.py --sample 0 --category-to-test 1  # Multi-hop only
 
 # Test multiple samples
-python test_fixed_memory.py --sample 0 1 2 --max-questions 50
+python scripts/test_fixed_memory.py --sample 0 1 2 --max-questions 50
 
 # Full dataset path: data/locomo10.json
 ```
@@ -88,10 +88,10 @@ python test_fixed_memory.py --sample 0 1 2 --max-questions 50
 
 ```bash
 # Test with the main evaluation script (40% accuracy on multi-session)
-python test_longmemeval_chunked.py --dataset data/longmemeval_s_cleaned.json --max-questions 5
+python scripts/test_longmemeval_chunked.py --dataset data/longmemeval_s_cleaned.json --max-questions 5
 
 # Test with sample data (included)
-python test_longmemeval_chunked.py --dataset examples/longmemeval_sample.json --max-questions 5
+python scripts/test_longmemeval_chunked.py --dataset examples/longmemeval_sample.json --max-questions 5
 
 # Note: Download longmemeval_s_cleaned.json separately (see Datasets section)
 ```
@@ -134,10 +134,10 @@ cd ..
 
 ```bash
 # Use MiniLM (default)
-python test_fixed_memory.py --embedding-model minilm
+python scripts/test_fixed_memory.py --embedding-model minilm
 
 # Use OpenAI embeddings
-python test_fixed_memory.py --embedding-model openai
+python scripts/test_fixed_memory.py --embedding-model openai
 ```
 
 ### LLM Models
@@ -156,10 +156,10 @@ Memory is cached for efficiency:
 ./locomo_trg_cache/sample{N}/
 
 # Custom cache directory
-python test_fixed_memory.py --cache-dir ./my_cache
+python scripts/test_fixed_memory.py --cache-dir ./my_cache
 
 # Force rebuild
-python test_fixed_memory.py --rebuild
+python scripts/test_fixed_memory.py --rebuild
 ```
 
 ## Advanced Usage
@@ -180,7 +180,8 @@ max_traversal_hops = 3     # Graph traversal depth
 ## File Structure
 
 ```
-trg-memory/
+MAGMA/
+├── main.py                  # Small CLI wrapper (build / query / test)
 ├── memory/                  # Core memory modules
 │   ├── trg_memory.py       # Main memory engine
 │   ├── graph_db.py         # Graph database
@@ -190,12 +191,19 @@ trg-memory/
 │   └── ...
 ├── utils/                   # Utility modules
 │   ├── memory_layer.py     # LLM controller
-│   └── load_dataset.py     # Dataset loader
-├── test_fixed_memory.py              # LoCoMo test script
-├── test_longmemeval_chunked.py       # LongMemEval test script
-├── load_longmemeval.py     # LongMemEval loader
-├── examples/               # Sample datasets
-├── data/                   # Full datasets (not included)
+│   ├── load_dataset.py     # LoCoMo loader
+│   └── load_longmemeval.py # LongMemEval loader
+├── scripts/                 # Entry-point scripts (run from the repo root)
+│   ├── test_fixed_memory.py         # LoCoMo test script
+│   ├── test_longmemeval_chunked.py  # LongMemEval test script
+│   ├── serve_local_llm.sh           # Local vLLM server
+│   └── setup.sh
+├── notebooks/               # Exploration notebooks
+├── docs/                    # Notes
+├── paper/                   # Paper PDF
+├── examples/                # Sample datasets
+├── data/                    # Full datasets (not included)
+├── results/                 # Eval outputs (gitignored)
 └── requirements.txt        # Dependencies
 ```
 

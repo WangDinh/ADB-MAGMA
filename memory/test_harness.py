@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 from tqdm import tqdm
 from concurrent.futures import ThreadPoolExecutor
 
-from load_dataset import LoCoMoSample
+from utils.load_dataset import LoCoMoSample
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,16 @@ class TestHarness:
 
         self.answer_formatter = memory_builder.answer_formatter
 
+        # Optional overrides. category_fn(question) -> category replaces the gold qa.category
+        # for retrieval/answering (scoring still uses the gold label); prompt_fn(context,
+        # question, category) replaces AnswerFormatter.build_qa_prompt.
+        self.category_fn = None
+        self.prompt_fn = None
+
+    def _answer_category(self, qa) -> int:
+        """Category used to steer retrieval and answering."""
+        return self.category_fn(qa.question) if self.category_fn else qa.category
+
     def answer_question(self, question: str, context: str, category: int = None, expected: str = None) -> str:
         """
         Generate answer from context using QA LLM.
@@ -70,7 +80,10 @@ class TestHarness:
         if not self.qa_llm:
             return self._extract_answer_simple(question, context)
 
-        prompt = self.answer_formatter.build_qa_prompt(context, question, category=category)
+        if self.prompt_fn:
+            prompt = self.prompt_fn(context, question, category)
+        else:
+            prompt = self.answer_formatter.build_qa_prompt(context, question, category=category)
 
         try:
             response = self.qa_llm.llm.get_completion(
@@ -301,14 +314,15 @@ class TestHarness:
         for qa_idx, qa in enumerate(pbar, 1):
             start_time = time.time()
 
-            if qa.category == 1:
+            answer_category = self._answer_category(qa)
+            if answer_category == 1:
                 top_k = 30
             else:
                 top_k = 15
 
             query_context, answer_context = self.query_engine.query(qa.question, top_k=top_k)
 
-            predicted = self.answer_question(qa.question, answer_context, category=qa.category, expected=str(qa.final_answer))
+            predicted = self.answer_question(qa.question, answer_context, category=answer_category, expected=str(qa.final_answer))
 
             metrics = None
             is_correct = False
@@ -447,7 +461,8 @@ class TestHarness:
 
             try:
                 # Adaptive top_k based on query complexity
-                if qa.category == 1:  # Multi-hop questions
+                answer_category = self._answer_category(qa)
+                if answer_category == 1:  # Multi-hop questions
                     top_k = 30
                 else:
                     top_k = 15
@@ -456,7 +471,7 @@ class TestHarness:
                 query_context, answer_context = self.query_engine.query(qa.question, top_k=top_k)
 
                 # Generate answer with category for open-domain handling
-                predicted = self.answer_question(qa.question, answer_context, category=qa.category, expected=str(qa.final_answer))
+                predicted = self.answer_question(qa.question, answer_context, category=answer_category, expected=str(qa.final_answer))
 
                 # Evaluate answer using evaluator module
                 metrics = None

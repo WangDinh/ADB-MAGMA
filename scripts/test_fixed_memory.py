@@ -25,16 +25,36 @@ os.environ["TRANSFORMERS_VERBOSITY"] = "error"
 
 load_dotenv()
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from load_dataset import load_locomo_dataset
+from utils.load_dataset import load_locomo_dataset
 from memory.memory_builder import MemoryBuilder
 from memory.query_engine import QueryEngine
 from memory.test_harness import TestHarness
 from memory.evaluator import Evaluator
+from memory.paper_mode import PaperMemoryBuilder, PaperQueryEngine, predict_category, build_paper_qa_prompt
 
 logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
+
+def model_dir_name(args):
+    """Model name usable as a folder name (dots, hyphens and slashes -> underscores)."""
+    return args.model.replace(".", "_").replace("-", "_").replace("/", "_")
+
+
+def run_dir_name(args):
+    """Results folder name: model plus tags for settings that change the numbers."""
+    name = model_dir_name(args)
+    if args.paper_mode:
+        name += "_paper"
+    elif args.no_gold_category:
+        name += "_nogold"
+    if args.best_of_n != 3 and not args.paper_mode:  # paper mode is always best-of-1
+        name += f"_bo{args.best_of_n}"
+    if args.ablation:
+        name += f"_abl-{args.ablation}"
+    return name
+
 
 def score_only_mode(args):
     """
@@ -75,8 +95,7 @@ def score_only_mode(args):
         if args.input_results:
             input_file = args.input_results
         else:
-            model_name_normalized = args.model.replace(".", "_").replace("-", "_")
-            model_specific_file = f"results_{model_name_normalized}/fixed_results_sample{sample_id}.json"
+            model_specific_file = f"results/{run_dir_name(args)}/fixed_results_sample{sample_id}.json"
             default_file = f"results/fixed_results_sample{sample_id}.json"
 
             if Path(model_specific_file).exists():
@@ -186,8 +205,7 @@ def score_only_mode(args):
             avg_llm_cat = sum(stats['llm']) / len(stats['llm']) * 100 if stats['llm'] else 0
             print(f"  {cat:<5} {stats['total']:<7} {stats['correct']:<8} {acc:<7.1f} {avg_f1_cat:<7.1f} {avg_bleu1_cat:<7.1f} {avg_llm_cat:<7.1f}")
 
-        model_name_normalized = args.model.replace(".", "_").replace("-", "_")
-        results_dir = f"results_{model_name_normalized}"
+        results_dir = f"results/{run_dir_name(args)}"
         os.makedirs(results_dir, exist_ok=True)
         output_file = f"{results_dir}/rescored_results_sample{sample_id}.json"
         category_breakdown = {}
@@ -310,8 +328,7 @@ def score_only_mode(args):
         print(f"  Average LLM Judge: {avg_llm_overall:.1f}%")
         print(f"  Average Accuracy (no Cat5): {avg_accuracy_no_cat5:.1f}%")
 
-        model_name_normalized = args.model.replace(".", "_").replace("-", "_")
-        results_dir = f"results_{model_name_normalized}"
+        results_dir = f"results/{run_dir_name(args)}"
         os.makedirs(results_dir, exist_ok=True)
         aggregate_output = f"{results_dir}/rescored_results_aggregate_samples_{'_'.join(map(str, args.sample))}.json"
         with open(aggregate_output, 'w') as f:
@@ -369,7 +386,17 @@ def main():
     parser.add_argument("--ablation", type=str, default=None,
                        choices=["basic_retrieval", "no_causal", "no_temporal", "flat_graph"],
                        help="Run ablation study with specific configuration")
+    parser.add_argument("--no-gold-category", action="store_true",
+                       help="Steer retrieval/answering with the engine's own query router instead of the gold "
+                            "question category (scoring still uses the gold label)")
+    parser.add_argument("--paper-mode", action="store_true",
+                       help="Use the paper-faithful implementation (memory/paper_mode.py); implies "
+                            "--no-gold-category and --best-of-n 1")
     args = parser.parse_args()
+
+    if args.paper_mode:
+        args.no_gold_category = True
+        args.best_of_n = 1
 
     # Parallel is enabled by default
     args.parallel = not args.no_parallel
@@ -392,7 +419,8 @@ def main():
 
     print(f"  Categories to test: {sorted(categories_to_test)}")
     category_names = {1: "Multi-hop", 2: "Temporal", 3: "Open-domain", 4: "Single-hop", 5: "Adversarial"}
-    print(f"  Category types: {', '.join([f'{c}:{category_names.get(c, 'Unknown')}' for c in sorted(categories_to_test)])}")
+    category_types = ', '.join(f"{c}:{category_names.get(c, 'Unknown')}" for c in sorted(categories_to_test))
+    print(f"  Category types: {category_types}")
 
     # Show parallel mode status
     # if args.parallel:
@@ -428,7 +456,8 @@ def main():
         # Auto-generate cache directory with sample number, embedding model, and LLM model
         embedding_suffix = "_openai" if args.embedding_model == "openai" else ""
         # Normalize model name for folder (replace dots and hyphens with underscores)
-        model_name_normalized = args.model.replace(".", "_").replace("-", "_")
+        # Paper mode builds a different graph, so it gets its own cache
+        model_name_normalized = model_dir_name(args) + ("_paper" if args.paper_mode else "")
 
         if args.cache_dir == "./locomo_trg_fixed":
             # User didn't specify custom cache dir, use auto-naming with model name
@@ -445,7 +474,8 @@ def main():
             print(f"Embedding model: {args.embedding_model}")
 
         # Initialize memory builder
-        builder = MemoryBuilder(
+        builder_cls = PaperMemoryBuilder if args.paper_mode else MemoryBuilder
+        builder = builder_cls(
             cache_dir=cache_dir,
             llm_model=args.model,
             use_episodes=args.use_episodes,
@@ -480,13 +510,16 @@ def main():
             ablation_config[args.ablation] = True
             print(f"  ⚠️ ABLATION MODE: {args.ablation}")
 
-        query_engine = QueryEngine(
-            builder.trg,
-            builder.node_index,
-            entity_session_map=builder.entity_session_map if hasattr(builder, 'entity_session_map') else None,
-            entity_dia_map=builder.entity_dia_map if hasattr(builder, 'entity_dia_map') else None,
-            ablation_config=ablation_config
-        )
+        if args.paper_mode:
+            query_engine = PaperQueryEngine(builder.trg, builder.node_index)
+        else:
+            query_engine = QueryEngine(
+                builder.trg,
+                builder.node_index,
+                entity_session_map=builder.entity_session_map if hasattr(builder, 'entity_session_map') else None,
+                entity_dia_map=builder.entity_dia_map if hasattr(builder, 'entity_dia_map') else None,
+                ablation_config=ablation_config
+            )
 
         # Initialize evaluator (separate from memory and query)
         evaluator = Evaluator(
@@ -496,6 +529,10 @@ def main():
 
         # Initialize test harness with evaluator
         tester = TestHarness(builder, query_engine, evaluator=evaluator)
+        if args.no_gold_category:
+            tester.category_fn = lambda question: predict_category(query_engine, question)
+        if args.paper_mode:
+            tester.prompt_fn = build_paper_qa_prompt
 
         # Setup best-of-N if requested
         if args.best_of_n > 1:
@@ -601,7 +638,7 @@ def main():
         # Save per-sample results with model-specific directory
         embedding_suffix = "_openai" if args.embedding_model == "openai" else ""
         # Create model-specific results directory
-        results_dir = f"results_{model_name_normalized}"
+        results_dir = f"results/{run_dir_name(args)}"
         os.makedirs(results_dir, exist_ok=True)
         output_file = f"{results_dir}/fixed_results_sample{sample_id}{embedding_suffix}.json"
         category_breakdown = {}
@@ -738,8 +775,7 @@ def main():
         # Save aggregate results in model-specific directory
         embedding_suffix = "_openai" if args.embedding_model == "openai" else ""
         # Use same model-specific results directory
-        model_name_normalized = args.model.replace(".", "_").replace("-", "_")
-        results_dir = f"results_{model_name_normalized}"
+        results_dir = f"results/{run_dir_name(args)}"
         os.makedirs(results_dir, exist_ok=True)
         aggregate_output = f"{results_dir}/fixed_results_aggregate_samples_{'_'.join(map(str, args.sample))}{embedding_suffix}.json"
         with open(aggregate_output, 'w') as f:

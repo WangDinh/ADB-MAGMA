@@ -30,9 +30,9 @@ os.environ["TRANSFORMERS_VERBOSITY"] = "error"
 
 load_dotenv()
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from load_longmemeval import load_longmemeval_dataset, LongMemQuestion
+from utils.load_longmemeval import load_longmemeval_dataset, LongMemQuestion
 from memory.trg_memory import TemporalResonanceGraphMemory
 from memory.graph_db import NetworkXGraphDB, EventNode, EpisodeNode, Link, LinkType, LinkSubType, NodeType
 from memory.vector_db import NumpyVectorDB

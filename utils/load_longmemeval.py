@@ -158,7 +158,7 @@ def get_dataset_statistics(questions: List[LongMemQuestion]) -> Dict:
     }
 
 if __name__ == "__main__":
-    dataset_path = Path(__file__).parent / "data" / "longmemeval_s_cleaned.json"
+    dataset_path = Path(__file__).parent.parent / "data" / "longmemeval_s_cleaned.json"
     try:
         print(f"Loading dataset from: {dataset_path}")
         questions = load_longmemeval_dataset(dataset_path, start_idx=0, end_idx=5)

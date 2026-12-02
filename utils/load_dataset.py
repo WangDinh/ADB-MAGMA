@@ -227,7 +227,7 @@ def get_dataset_statistics(samples: List[LoCoMoSample]) -> Dict:
     return stats
 
 if __name__ == "__main__":
-    dataset_path = Path(__file__).parent / "data" / "locomo10.json"
+    dataset_path = Path(__file__).parent.parent / "data" / "locomo10.json"
     try:
         print(f"Loading dataset from: {dataset_path}")
         samples = load_locomo_dataset(dataset_path)

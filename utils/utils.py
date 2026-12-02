@@ -49,7 +49,7 @@ except ImportError:
     logging.warning("OpenAI not available")
 
 try:
-    from load_dataset import load_locomo_dataset, QA, Turn, Session, Conversation
+    from utils.load_dataset import load_locomo_dataset, QA, Turn, Session, Conversation
 except ImportError:
     logging.warning("load_dataset not available")
 

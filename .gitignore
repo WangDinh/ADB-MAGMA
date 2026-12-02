@@ -64,3 +64,9 @@ temp/
 docs/_build/
 docs/_static/
 docs/_templates/
+
+# Run logs and built-memory caches (large, regenerable)
+logs/
+medmem_cache_*/
+medmem_pilot_cache*/
+
