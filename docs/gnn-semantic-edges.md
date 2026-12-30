@@ -125,3 +125,91 @@ TEMPORAL/SEMANTIC). All arms reused causal edges built from the cosine view, so 
 
 **Decision per the rule:** drop GNN semantic edges for paper mode; the semantic view is not the bottleneck. Open:
 whether a GNN helps where similarity *does* drive the context (the RRF vector anchors, or the shipped query engine).
+
+## Thorough GNN test (2026-12-30, rule fixed before any result)
+
+**Why.** The first test could only change SEMANTIC edges, which paper mode never uses for the final context, with one
+seed and three test conversations. It says nothing about a GNN placed where similarity does pick the context.
+
+**Question and decision.** Does a GNN improve what paper mode retrieves, and is it the graph that helps? An arm that
+passes goes on to the QA stage; an arm that also passes QA becomes a paper-mode option. If none passes, drop GNNs here.
+
+**Data.** All 10 LoCoMo paper-mode caches, categories 1-4 with evidence labels (about 1,530 questions). 10-fold by
+conversation: test i, validation i+1 and i+2 (early stopping only), train on the other 7. Seeds 0, 1, 2. Every question
+is scored by models that never saw its conversation. Conversations 7-9 were already looked at in the first test.
+
+**Encoders.** MiniLM (none, = paper mode), **MLP** (same training, no message passing: the control), GCN, GAT. All other
+settings as in `GNN_PARAMS`. Edges use the state with the best validation pair AUC, retrieval the one with the best
+validation question recall@20.
+
+**Places.** (P1) semantic edges, as before. (P2) *anchors*: the vector list of the RRF ranks events by the encoder's
+question-event score. (P3) *anchors + beam*: P2, and the same score replaces cosine in Eq. 5. (P4) semantic edges with the
+SEMANTIC weight raised to the intent's top weight, so the view can matter.
+
+**Deciding metric.** Evidence recall: share of gold evidence turns among the 15 full-text events, per question, averaged
+over seeds, paired against stock paper mode. Interval: 99 % bootstrap over the 10 conversations (99 because 6 arms are
+judged: GCN and GAT in P2, P3, P4). An arm **passes** if the gain is **>= +0.02 and the interval is above 0**.
+**The graph helps** only if the arm also beats the MLP (P4: also cosine edges with the raised weight) in the same place
+with the interval above 0; otherwise the gain is credited to the supervised training, not to the GNN.
+
+**QA stage** (needs the GPU; only for arms that pass, seed 0): judge score, prompt and settings as in the first rule,
+pass = +0.02 with the 95 % paired interval above 0.
+
+**Reported, not deciding.** P1; recall per category and per seed; raw question recall@15 of each encoder; how many of the
+causal candidates (`_causal_candidates`, build time) change under GNN edges.
+
+**Zero-change check.** The test harness with MiniLM must give the contexts of the untouched `PaperQueryEngine` on every
+question. Keyword search was made repeatable first (2026-12-30), so numbers differ slightly from the first test.
+
+### Results, 2026-12-30 [V]
+
+**Verdict by the pre-set rule: GCN and GAT pass the retrieval stage in one place (P3: anchors + beam), but the graph is
+not shown to help anywhere: the MLP control, trained the same way without the graph, gains as much (point estimates
+slightly higher). QA stage not run (below), so no arm becomes an option yet.**
+
+`logs/gnn_thorough.sh` (30 CPU jobs, 9 min, 0 errors), `results/gnn_semantic_edges/thorough/`. 1,535 questions.
+Zero-change check: 1,535/1,535 contexts identical. Stock paper mode recall: 0.6975.
+
+| Place | Encoder | Recall | vs stock [99 % CI] | vs MLP [99 % CI] | Verdict |
+|---|---|---|---|---|---|
+| P2 anchors | GCN | 0.6985 | +0.001 [-0.001, +0.003] | -0.001 [-0.005, +0.002] | fail |
+| | GAT | 0.6983 | +0.001 [-0.002, +0.004] | -0.001 [-0.003, +0.001] | fail |
+| | MLP | 0.6993 | +0.002 [-0.001, +0.004] | | control |
+| **P3 anchors + beam** | GCN | 0.7341 | **+0.037 [+0.010, +0.056]** | -0.003 [-0.017, +0.010] | **pass**, graph not shown to help |
+| | GAT | 0.7299 | **+0.032 [+0.010, +0.053]** | -0.008 [-0.019, +0.002] | **pass**, graph not shown to help |
+| | MLP | 0.7376 | +0.040 [+0.011, +0.067] | | control |
+| P4 semantic weight raised | GCN | 0.6842 | -0.013 [-0.022, -0.004] | -0.001 [-0.002, +0.000] | fail |
+| | GAT | 0.6839 | -0.014 [-0.022, -0.005] | -0.001 [-0.002, +0.000] | fail |
+| | MLP | 0.6848 | -0.013 [-0.021, -0.003] | | control |
+| | cosine edges | 0.6845 | -0.013 [-0.022, -0.002] | | control |
+| P1 semantic edges (reported) | all three | 0.6975 | 0.000 | 0.000 | |
+
+- **All 3 seeds agree** (P3: GCN +0.034 to +0.039, GAT +0.029 to +0.038, MLP +0.037 to +0.042).
+- **P3 gain is in every category** (stock → GCN / MLP): multi-hop 0.476 → 0.524 / 0.520, temporal 0.791 → 0.816 / 0.847,
+  open-domain 0.426 → 0.438 / 0.481, single-hop 0.766 → 0.806 / 0.797.
+- **Making the semantic view count hurts** (P4), with cosine edges as much as with learned ones.
+- **Plain top-15 search is almost as good as the whole graph pipeline:** ranking events by the question score alone gives
+  0.685 MiniLM, 0.731 MLP, 0.730 GCN, 0.725 GAT, vs 0.698 for stock paper mode and 0.738 for its best variant.
+- GNN edges would change the build-time causal candidates of about 74 % of events, so that path is not a no-op; its
+  effect needs a rebuild with the LLM and is untested.
+
+Post-hoc check (not in the rule): the P3 gain is not just a wider score range. MiniLM with λ2 = 0.7, 1, 2, 4, 8, 16 never
+beats λ2 = 0.5 (recall 0.6923 to 0.6975).
+
+**QA stage not run.** Qwen2.5-7B drew more than 200 W in 3,338 of 3,388 readings of the 2026-12-16 build (1-2 requests at
+a time); the GPU guard (`gpu-run` skill) stops a job at 200 W. Whether +0.03-0.04 recall raises the answer score is open.
+
+Limits: the encoders are trained on LoCoMo evidence labels (other conversations, same benchmark), so the gain may not
+carry over to other data; 2-layer models at one hyperparameter setting; 10 conversations.
+
+### QA stage settings (2026-12-30, fixed before any QA result)
+
+Runs on a rented GPU (vast.ai), because of the 200 W limit here. The rule above stays: judge score vs stock on the same
+questions, **pass = +0.02 with the 95 % paired bootstrap interval (over questions) above 0**.
+
+- Arms: stock paper mode, GCN P3, GAT P3 (the two that passed), **and MLP P3, added now** as the control and because it is
+  the candidate to keep; judged by the same rule. Seed 0, all 1,535 questions.
+- Same prompt (`LOCOMO_FREEFORM_PROMPT`), judge (`memory/llm_judge.py`), model and revision, temperature 0 for every arm.
+- Reported, not deciding: interval resampled by conversation, GCN and GAT vs MLP, scores by category, abstention rate.
+- Contexts are rebuilt with `scripts/gnn_qa_prompts.py`; each must match the hash saved by the retrieval test.
+  Run and verdict: `scripts/gnn_qa_run.py`. Files: `results/gnn_semantic_edges/qa/`.

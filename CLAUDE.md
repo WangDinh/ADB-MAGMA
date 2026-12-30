@@ -75,7 +75,7 @@ linearization) are dead code or absent — check those notes before assuming cod
 | `docs/paper-mode.md` | `--paper-mode` design choices and comparison runs | Changing or running paper mode |
 | `docs/results-qwen7b.md` | Full LoCoMo results (shipped with/without leak vs paper mode), next-step ideas | Any LoCoMo follow-up |
 | `docs/results-medmemorybench.md` | MedMemoryBench results: baselines, `_fit`, free-form variants | Any MedMemoryBench follow-up |
-| `docs/gnn-semantic-edges.md` | GCN/GAT link prediction for the semantic view (paper mode): idea, pre-set rule (2026-12-16), results | GNN / semantic-edge work |
+| `docs/gnn-semantic-edges.md` | GCN/GAT on paper mode: semantic-edge test (2026-12-16), thorough test with MLP control (2026-12-30), results | GNN / semantic-edge work |
 | `docs/local-llm-setup.md` | Running on a local vLLM model | Starting the LLM server |
 | `docs/running-evals.md` | Eval commands, flags, runtime estimates | Launching runs (`launch-run` skill) |
 | `docs/datasets.md` | LoCoMo, LongMemEval, the `../MedMemoryBench` clone | Loading data |

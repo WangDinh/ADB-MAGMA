@@ -188,7 +188,8 @@ def message_graph(cg: ConvGraph) -> Tuple[torch.Tensor, torch.Tensor]:
 # ----------------------------------------------------------------------------------------------- model
 
 class EdgeGNN(nn.Module):
-    """2-layer GCN or GAT encoder with a residual to the input; pair score = scaled cosine."""
+    """2-layer GCN or GAT encoder with a residual to the input; pair score = scaled cosine.
+    kind 'mlp' is the same model without message passing (control: supervision without the graph)."""
 
     def __init__(self, kind: str, in_dim: int = 384, p: dict = GNN_PARAMS):
         super().__init__()
@@ -200,6 +201,8 @@ class EdgeGNN(nn.Module):
         elif kind == 'gat':
             self.conv1 = GATConv(in_dim, h // heads, heads=heads, edge_dim=edim)
             self.conv2 = GATConv(h, out, heads=1, edge_dim=edim)
+        elif kind == 'mlp':
+            self.conv1, self.conv2 = nn.Linear(in_dim, h), nn.Linear(h, out)
         else:
             raise ValueError(kind)
         self.skip = nn.Identity() if in_dim == out else nn.Linear(in_dim, out, bias=False)
@@ -210,6 +213,8 @@ class EdgeGNN(nn.Module):
         self.drop = p['dropout']
 
     def _conv(self, conv, x, ei, ea):
+        if self.kind == 'mlp':
+            return conv(x)
         return conv(x, ei) if self.kind == 'gcn' else conv(x, ei, edge_attr=ea)
 
     def forward(self, x, ei, ea):
@@ -262,6 +267,12 @@ def pair_auc(z: torch.Tensor, cg: ConvGraph, negs: torch.Tensor) -> float:
         return auc(s(cg.pos_pairs), s(negs))
 
 
+def question_recall(model: EdgeGNN, z: torch.Tensor, cg: ConvGraph, k: int = 20) -> float:
+    """Mean share of a question's evidence among its k best-scoring events."""
+    top = torch.topk(model.encode_questions(cg.q_emb) @ z.T, k, dim=1).indices.tolist()
+    return float(np.mean([len(set(ev) & set(t)) / len(ev) for ev, t in zip(cg.q_evidence, top)]))
+
+
 def train(kind: str, train_graphs: List[ConvGraph], val_graphs: List[ConvGraph], seed: int = 0,
           p: dict = GNN_PARAMS, log=print) -> Tuple[EdgeGNN, dict]:
     torch.manual_seed(seed)
@@ -271,6 +282,7 @@ def train(kind: str, train_graphs: List[ConvGraph], val_graphs: List[ConvGraph],
     mg = {id(g): message_graph(g) for g in train_graphs + val_graphs}
     val_negs = {id(g): fixed_negatives(g) for g in val_graphs}
     best, best_state, bad, history = -1.0, None, 0, []
+    best_q, best_q_state, bad_q = -1.0, None, 0      # second selection, for retrieval: question recall@20
     for epoch in range(p['epochs']):
         model.train()
         total = 0.0
@@ -306,7 +318,9 @@ def train(kind: str, train_graphs: List[ConvGraph], val_graphs: List[ConvGraph],
             total += float(loss)
         model.eval()
         with torch.no_grad():
-            vals = [pair_auc(model(g.x, *mg[id(g)]), g, val_negs[id(g)]) for g in val_graphs]
+            zs = [model(g.x, *mg[id(g)]) for g in val_graphs]
+            vals = [pair_auc(z, g, val_negs[id(g)]) for z, g in zip(zs, val_graphs)]
+            vq = float(np.mean([question_recall(model, z, g) for z, g in zip(zs, val_graphs)]))
         v = float(np.nanmean(vals))
         history.append((epoch, total / len(train_graphs), v))
         if v > best + 1e-4:
@@ -314,13 +328,19 @@ def train(kind: str, train_graphs: List[ConvGraph], val_graphs: List[ConvGraph],
             best_state = {k: t.detach().clone() for k, t in model.state_dict().items()}
         else:
             bad += 1
-            if bad >= p['patience']:
-                break
+        if vq > best_q + 1e-4:
+            best_q, bad_q = vq, 0
+            best_q_state = {k: t.detach().clone() for k, t in model.state_dict().items()}
+        else:
+            bad_q += 1
+        if min(bad, bad_q) >= p['patience']:
+            break
         if epoch % 10 == 0:
             log(f"  [{kind} seed {seed}] epoch {epoch:3d} loss {total / len(train_graphs):.4f} val AUC {v:.4f}")
     model.load_state_dict(best_state)
     model.eval()
-    return model, {'best_val_auc': best, 'epochs_run': len(history), 'history': history}
+    return model, {'best_val_auc': best, 'best_val_q': best_q, 'best_q_state': best_q_state,
+                   'epochs_run': len(history), 'history': history}
 
 
 def embed(model: Optional[EdgeGNN], cg: ConvGraph) -> torch.Tensor:
