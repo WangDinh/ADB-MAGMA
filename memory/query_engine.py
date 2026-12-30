@@ -875,6 +875,12 @@ class QueryEngine:
 
         return final_context, answer_context
 
+    def _indexed_nodes(self, key: str) -> List[str]:
+        """Node ids indexed under `key`, in a repeatable order. The index holds sets, whose order changes with
+        Python's hash seed, and the callers keep only the first few ids."""
+        ids = self.node_index[key]
+        return sorted(ids) if isinstance(ids, (set, frozenset)) else list(ids)
+
     def _keyword_search(self, question: str) -> List[EventNode]:
         """Search using keyword index with proper scoring for index matches."""
         question_lower = question.lower()
@@ -894,8 +900,7 @@ class QueryEngine:
 
             clean_word = word.strip('.,!?;:"\'-')
             if len(clean_word) >= 2 and clean_word in self.node_index:
-                # Convert set to list for slicing
-                node_ids = list(self.node_index[clean_word])[:20]
+                node_ids = self._indexed_nodes(clean_word)[:20]
                 logger.info(f"Keyword '{clean_word}' found {len(node_ids)} nodes in index")
 
                 # Track keyword match for each node
@@ -908,8 +913,7 @@ class QueryEngine:
             if len(clean_word) >= 4:
                 for key in self.node_index:
                     if clean_word in key or key in clean_word:
-                        # Convert set to list for slicing
-                        node_ids = list(self.node_index[key])[:5]
+                        node_ids = self._indexed_nodes(key)[:5]
                         for node_id in node_ids:
                             if node_id not in node_keyword_matches:
                                 node_keyword_matches[node_id] = []
@@ -919,8 +923,7 @@ class QueryEngine:
         for i in range(len(words) - 1):
             bigram = f"{words[i]} {words[i+1]}"
             if bigram in self.node_index:
-                # Convert set to list for slicing
-                node_ids = list(self.node_index[bigram])[:15]
+                node_ids = self._indexed_nodes(bigram)[:15]
                 for node_id in node_ids:
                     if node_id not in node_keyword_matches:
                         node_keyword_matches[node_id] = []
