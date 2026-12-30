@@ -22,7 +22,7 @@ on a second benchmark (MedMemoryBench). All runs on a local Qwen2.5-7B-Instruct 
   free-form prompt (variant, designed after the baseline) paper mode wins 0.366 vs 0.308 (259 / 140 / 1,587
   per question). [results-medmemorybench.md](results-medmemorybench.md).
 - Everything up to here committed and pushed to `github.com/WangDinh/ADB-MAGMA` (commit `4d0095b`, 2026-12-02).
-- Later work is on the local branch `gnn-thorough-test`, not pushed (2026-12-30).
+- Later work is on the branch `gnn-thorough-test`, pushed, not merged into `main` (2026-12-30).
 - **Built-memory caches deleted** (2026-12-15, by mistake; the request was to organize them into a folder). Caches now
   go in `cache/` (2026-12-16). LoCoMo paper mode is rebuilt (all 10 conversations, 2026-12-16); the others are not.
   Rebuild times: LoCoMo shipped ~4 h / paper ~1 h; MedMemoryBench shipped ~5.7 h / paper ~6.6 h (both together 8.3 h wall clock).
@@ -38,16 +38,16 @@ on a second benchmark (MedMemoryBench). All runs on a local Qwen2.5-7B-Instruct 
   ignores the semantic view (504/505 contexts unchanged with no SEMANTIC edges). [gnn-semantic-edges.md](gnn-semantic-edges.md)
 
 - **Thorough GNN test** (2026-12-30): 10-fold, 3 seeds, MLP control. Trained embeddings in anchors + beam raise evidence
-  recall 0.698 → 0.73-0.74, but the MLP gains as much as GCN/GAT, so the graph is not what helps.
-  [gnn-semantic-edges.md](gnn-semantic-edges.md), "Thorough GNN test".
+  recall 0.698 → 0.73-0.74, but the MLP gains as much as GCN/GAT, so the graph is not shown to help.
+  QA stage: judge score 0.654 → GCN 0.676, GAT 0.675 (both pass the +0.02 rule), MLP 0.667 (fails); GCN/GAT vs MLP
+  is within noise. One seed.
+  [gnn-semantic-edges.md](gnn-semantic-edges.md), "Thorough GNN test" and "QA stage results".
 
 ## In progress
 
-- **QA stage of the thorough GNN test** (2026-12-30): inputs ready, not run. Rule: [gnn-semantic-edges.md](gnn-semantic-edges.md),
-  "QA stage settings". On a rented 24 GB GPU (PyTorch image, 50 GB disk):
-  1. copy `results/gnn_semantic_edges/qa/` (`prompts.jsonl.gz`, `judge.json`, `remote.sh`) and `scripts/gnn_qa_run.py` into one folder;
-  2. `bash remote.sh 20` (check), then `bash remote.sh` (all 6,140 prompts; resumable); installs vLLM and starts the server itself;
-  3. copy `answers.jsonl` back, `python scripts/gnn_qa_run.py summary answers.jsonl` gives the verdict; destroy the instance.
+Nothing. To rerun a QA stage on a rented 24 GB GPU (Max CUDA >= 13.0, Python 3.11-3.14, 50 GB disk): clone the branch
+there, copy `scripts/gnn_qa_run.py` into `results/gnn_semantic_edges/qa/`, move the old `answers.jsonl` away (finished
+prompts are skipped), run `bash remote.sh 20`, then `bash remote.sh`.
 
 ## Next steps (none started)
 
@@ -55,7 +55,8 @@ on a second benchmark (MedMemoryBench). All runs on a local Qwen2.5-7B-Instruct 
 2. Paper mode with resolved dates in the `<t:>` lines (LoCoMo temporal loss hypothesis).
 3. Label-free adversarial check for the shipped code (`validate_adversarial_answer` on every question).
 4. Better router (LLM classifier); the regex router matches the gold category on 45 % of LoCoMo questions.
-5. QA score of paper mode with trained embeddings (MLP, the simplest that works; GCN/GAT add nothing) vs stock.
+5. Trained embeddings as a paper-mode option: QA on seeds 1 and 2 first (GCN/GAT pass by a thin margin on seed 0, and
+   are not separable from the MLP), then MedMemoryBench.
 6. MCD (multi-step clinical deduction) stays ~0.02 in every variant: open.
 
 Before running any of these that decides something, fix the pass/fail rule here or in the results file first
@@ -67,7 +68,6 @@ Before running any of these that decides something, fix the pass/fail rule here 
   of matches that changed with Python's hash seed, in the shipped code and paper mode: on conversations 7-9 the final
   15 nodes differed on 133/505 questions between two runs. All results before this date carry that noise; its size in
   judge score is unmeasured.
-- Does the +0.03-0.04 evidence recall of trained embeddings raise the QA score? Blocked on running Qwen-7B within the
-  GPU limits.
+- Does the graph add anything over the MLP in QA? +0.008 to +0.009 on seed 0, intervals include 0.
 - B's BLEU-1 ≈ 0 on LoCoMo (results-qwen7b.md), not investigated.
 - Whether the free-form gains partly come from longer answers suiting the judges (avg 63 vs ≤ 10 words).

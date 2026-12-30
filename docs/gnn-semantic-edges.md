@@ -165,7 +165,7 @@ question. Keyword search was made repeatable first (2026-12-30), so numbers diff
 
 **Verdict by the pre-set rule: GCN and GAT pass the retrieval stage in one place (P3: anchors + beam), but the graph is
 not shown to help anywhere: the MLP control, trained the same way without the graph, gains as much (point estimates
-slightly higher). QA stage not run (below), so no arm becomes an option yet.**
+slightly higher). QA stage: run later the same day on a rented GPU, see "QA stage results" at the end.**
 
 `logs/gnn_thorough.sh` (30 CPU jobs, 9 min, 0 errors), `results/gnn_semantic_edges/thorough/`. 1,535 questions.
 Zero-change check: 1,535/1,535 contexts identical. Stock paper mode recall: 0.6975.
@@ -196,8 +196,8 @@ Zero-change check: 1,535/1,535 contexts identical. Stock paper mode recall: 0.69
 Post-hoc check (not in the rule): the P3 gain is not just a wider score range. MiniLM with λ2 = 0.7, 1, 2, 4, 8, 16 never
 beats λ2 = 0.5 (recall 0.6923 to 0.6975).
 
-**QA stage not run.** Qwen2.5-7B drew more than 200 W in 3,338 of 3,388 readings of the 2026-12-16 build (1-2 requests at
-a time); the GPU guard (`gpu-run` skill) stops a job at 200 W. Whether +0.03-0.04 recall raises the answer score is open.
+**QA stage not run on this machine.** Qwen2.5-7B drew more than 200 W in 3,338 of 3,388 readings of the 2026-12-16 build (1-2 requests at
+a time); the GPU guard (`gpu-run` skill) stops a job at 200 W. It ran on a rented GPU instead ("QA stage results" below).
 
 Limits: the encoders are trained on LoCoMo evidence labels (other conversations, same benchmark), so the gain may not
 carry over to other data; 2-layer models at one hyperparameter setting; 10 conversations.
@@ -213,3 +213,30 @@ questions, **pass = +0.02 with the 95 % paired bootstrap interval (over question
 - Reported, not deciding: interval resampled by conversation, GCN and GAT vs MLP, scores by category, abstention rate.
 - Contexts are rebuilt with `scripts/gnn_qa_prompts.py`; each must match the hash saved by the retrieval test.
   Run and verdict: `scripts/gnn_qa_run.py`. Files: `results/gnn_semantic_edges/qa/`.
+
+### QA stage results, 2026-12-30 [V]
+
+**Verdict by the pre-set rule: GCN and GAT pass, the MLP control fails. The graph is still not shown to be what helps:
+neither GCN nor GAT beats the MLP with the interval above 0.** Better retrieval does carry over to the answers, by a
+small amount: both passes only just clear +0.02.
+
+Run on a vast.ai RTX 4090 with `remote.sh` (vLLM 0.33.0, 32 parallel requests): 6,140 prompts in 17 min, 0 failed.
+Answers: `results/gnn_semantic_edges/qa/answers.jsonl`; `python scripts/gnn_qa_run.py summary <that file>` gives this table.
+1,535 questions, paired against stock.
+
+| Arm (P3, seed 0) | Judge | vs stock [95 % CI, deciding] | 95 % CI by conversation | Better / worse / same | Not found | Verdict |
+|---|---|---|---|---|---|---|
+| stock | 0.654 | | | | 18.0 % | baseline |
+| MLP | 0.667 | +0.013 [+0.001, +0.026] | [-0.003, +0.034] | 246 / 199 / 1,090 | 16.4 % | fail (< +0.02) |
+| **GCN** | **0.676** | **+0.022 [+0.010, +0.035]** | [+0.003, +0.043] | 252 / 169 / 1,114 | 15.2 % | **pass** |
+| **GAT** | **0.675** | **+0.021 [+0.010, +0.033]** | [+0.004, +0.037] | 238 / 167 / 1,130 | 15.5 % | **pass** |
+
+- **Graph vs no graph:** GCN - MLP +0.009 [-0.003, +0.021], GAT - MLP +0.008 [-0.003, +0.019]. Both include 0, so
+  "GCN passes, MLP fails" is not evidence that GCN is better than the MLP.
+- By category (stock / MLP / GCN / GAT): multi-hop 0.632 / 0.640 / 0.650 / 0.659, temporal 0.571 / 0.580 / 0.569 / 0.596,
+  open-domain 0.355 / 0.351 / 0.389 / 0.360, single-hop 0.725 / 0.744 / 0.757 / 0.745.
+
+**Decision per the rule:** GCN and GAT qualify as paper-mode options. Not wired into `memory/paper_mode.py` yet.
+
+Limits: one seed, and margins this thin could flip with another; the Qwen-7B judge is lenient (it gave 0.8 to "8 May"
+for 7 May and to "last year" for 2022), the same for every arm; encoders trained on LoCoMo evidence labels, no second benchmark.
