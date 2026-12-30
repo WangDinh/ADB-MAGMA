@@ -33,9 +33,14 @@ python main.py --mode test --input examples/locomo_sample.json
 
 **Paper mode:** `--paper-mode` runs `memory/paper_mode.py`, a paper-faithful re-implementation (four graphs incl. entity nodes, LLM slow-path causal edges, RRF with a time signal, Alg. 1 beam search, Eq. 7 linearization, App. C.2 prompt; no gold labels). Design choices and comparison runs: `docs/paper-mode.md`.
 
-To run a "single test", use `--sample N` and `--max-questions K` (and `--category-to-test`) on the eval scripts. LoCoMo categories: 1 multi-hop, 2 temporal, 3 open-domain, 4 single-hop, 5 adversarial. Built memory is cached (`--cache-dir`, default `./locomo_trg_fixed` for LoCoMo; `./cache` for `main.py`); stale cache is a common cause of confusing results after changing the builder — use `--rebuild`.
+Long runs (`launch-run` skill): start the vLLM server first and check it answers; LLM failures show up as
+`ERROR:` answer strings, not crashes, so count them after a run; built memory is cached per sample, so a rerun skips
+finished builds (`--answer-only` reuses caches); stop the server afterwards (`kill $(pgrep -f "vllm serve")` as its own
+command). One-unit check: `--sample 0 --max-questions 5`.
 
-Scripts live in `scripts/` but must be run from the repo root (they add the repo root to `sys.path`; default paths like `data/…`, `./locomo_trg_fixed` and `results/<model>/` are relative to the cwd). `paper/` holds the paper PDF. `scripts/setup.sh` is stale (creates a venv); the `magma` conda env is used instead.
+To run a "single test", use `--sample N` and `--max-questions K` (and `--category-to-test`) on the eval scripts. LoCoMo categories: 1 multi-hop, 2 temporal, 3 open-domain, 4 single-hop, 5 adversarial. Built memory is cached (`--cache-dir`, all under `cache/`: `cache/locomo_<model>[_paper]/`, `cache/medmem_<model>[_paper]/`, `cache/main/` for `main.py`); stale cache is a common cause of confusing results after changing the builder — use `--rebuild`.
+
+Scripts live in `scripts/` but must be run from the repo root (they add the repo root to `sys.path`; default paths like `data/…`, `cache/` and `results/<model>/` are relative to the cwd). `paper/` holds the paper PDF. `scripts/setup.sh` is stale (creates a venv); the `magma` conda env is used instead.
 
 ## Architecture
 
@@ -53,6 +58,27 @@ Pipeline: **dataset loader → MemoryBuilder → TemporalResonanceGraphMemory (G
 
 Code that touches LLMs imports `LLMController` in try/except and degrades to a "fallback mode" without `OPENAI_API_KEY`, so missing-key failures can look like silently poor retrieval/answers rather than errors.
 
-## Notes (`docs/`)
+## Docs: topic map
 
-Detailed notes live in `docs/`, one topic per file, indexed in `docs/README.md`: paper-vs-code gaps (retrieval, memory construction, evaluation), eval leakage, local LLM setup, running evals and runtime estimates, datasets (incl. the sibling `../MedMemoryBench` clone). Keep this file short: put new detail in a topic note there (new file per topic, add it to the index) and only a one-line pointer here. Key takeaway from the paper comparison: several described mechanisms (intent-weighted beam search, LLM causal edges, entity nodes, slow-path consolidation, structured linearization) are dead code or absent — check those notes before assuming code matches the paper.
+Detailed notes live in `docs/`, one topic per file (the agents' memory bank; `project-docs` skill). A doc not listed
+here is invisible to the next session: add a line when you add a file. Key takeaway from the paper comparison: several
+described mechanisms (intent-weighted beam search, LLM causal edges, entity nodes, slow-path consolidation, structured
+linearization) are dead code or absent — check those notes before assuming code matches the paper.
+
+| Doc | Holds | Read when |
+|---|---|---|
+| `docs/plan.md` | **Plan**: goal, where we stand, decisions, next steps, open questions (2026-12-15) | Any work here; start here |
+| `docs/eval-leakage.md` | How gold answers / gold categories leak into the default LoCoMo eval | Running or reporting any LoCoMo eval |
+| `docs/paper-vs-code-retrieval.md` | Query side vs paper: router, RRF anchors, beam search, hyperparameters, linearization | Touching `query_engine.py` |
+| `docs/paper-vs-code-memory-construction.md` | Write side vs paper: causal/entity edges, fast/slow path, extraction prompt | Touching the builder / graph |
+| `docs/paper-vs-code-evaluation.md` | Judge prompt, ablations, settings that do match the paper | Comparing to paper numbers |
+| `docs/paper-mode.md` | `--paper-mode` design choices and comparison runs | Changing or running paper mode |
+| `docs/results-qwen7b.md` | Full LoCoMo results (shipped with/without leak vs paper mode), next-step ideas | Any LoCoMo follow-up |
+| `docs/results-medmemorybench.md` | MedMemoryBench results: baselines, `_fit`, free-form variants | Any MedMemoryBench follow-up |
+| `docs/gnn-semantic-edges.md` | GCN/GAT link prediction for the semantic view (paper mode): idea, pre-set rule (2026-12-16), results | GNN / semantic-edge work |
+| `docs/local-llm-setup.md` | Running on a local vLLM model | Starting the LLM server |
+| `docs/running-evals.md` | Eval commands, flags, runtime estimates | Launching runs (`launch-run` skill) |
+| `docs/datasets.md` | LoCoMo, LongMemEval, the `../MedMemoryBench` clone | Loading data |
+
+Notebooks: `notebooks/01_explore_repo.ipynb` (walkthrough of the algorithm, paper vs code, evidence-recall check),
+`notebooks/02_compare_results.ipynb` (LoCoMo results). Python for scripts/notebooks: `~/miniforge3/envs/magma/bin/python`.

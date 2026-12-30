@@ -9,7 +9,7 @@ python scripts/test_fixed_memory.py --paper-mode --sample 0 --max-questions 20 \
   --category-to-test 1,2,3,4,5 --model Qwen/Qwen2.5-7B-Instruct
 ```
 
-`--paper-mode` implies `--no-gold-category` and `--best-of-n 1`. Graph cache: `./locomo_trg_cache_<model>_paper/`,
+`--paper-mode` implies `--no-gold-category` and `--best-of-n 1`. Graph cache: `./cache/locomo_<model>_paper/`,
 results: `results/<model>_paper/`.
 
 ## What it implements
@@ -59,7 +59,7 @@ The cumulative score still steers the beam.
 - Scoring (judge, F1, BLEU) is the shipped `Evaluator` for every run, so runs are comparable to each other, not to the paper.
 - Parallel extraction/causal calls change build time vs. the shipped sequential builder; don't compare build times.
 
-## Comparison runs (started 2026-11-25)
+## Comparison runs (2026-11-25 to 11-26, finished)
 
 All: Qwen2.5-7B-Instruct (answers + judge), all 10 conversations, all 5 categories (1,986 questions).
 
@@ -70,7 +70,7 @@ All: Qwen2.5-7B-Instruct (answers + judge), all 10 conversations, all 5 categori
 | C — paper mode | `--paper-mode` | `logs/full_eval_qwen7b_paper.log` | `results/Qwen_Qwen2_5_7B_Instruct_paper/` |
 
 B vs C = shipped vs paper under the same no-leak protocol. A vs B = how much the leakage adds.
-B is queued with `scripts/run_after.sh` to start when A exits.
+B ran after A via `scripts/run_after.sh`. All three finished 2026-11-26.
 
 Results: [results-qwen7b.md](results-qwen7b.md); interactive: `notebooks/02_compare_results.ipynb`.
 

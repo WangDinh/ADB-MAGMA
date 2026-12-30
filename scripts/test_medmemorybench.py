@@ -24,7 +24,7 @@ Usage (from the repo root):
   python scripts/test_medmemorybench.py --personas 1 --max-questions 10 --model Qwen/Qwen2.5-7B-Instruct
   python scripts/test_medmemorybench.py --personas 1 2 3 --paper-mode --model Qwen/Qwen2.5-7B-Instruct
 Results: results/medmem_<model>[_paper]/persona_<N>.json (+ _scored.json); personas whose result
-file exists are skipped (resumable). Cache: ./medmem_cache_<model>[_paper]/persona<N>/.
+file exists are skipped (resumable). Cache: ./cache/medmem_<model>[_paper]/persona<N>/.
 """
 
 import argparse
@@ -187,7 +187,7 @@ def prune_after(builder, max_session: int) -> int:
 
 def get_builder(args, persona_id: int, sample, n_sessions: int):
     tag = "_paper" if args.paper_mode else ""
-    cache_dir = Path(args.cache_root or f"./medmem_cache_{model_dir_name(args.model)}{tag}") / f"persona{persona_id}"
+    cache_dir = Path(args.cache_root or f"./cache/medmem_{model_dir_name(args.model)}{tag}") / f"persona{persona_id}"
     if args.paper_mode:
         builder = PaperMemoryBuilder(cache_dir=str(cache_dir), llm_model=args.model,
                                      params={'build_workers': args.build_workers})
@@ -366,7 +366,7 @@ def main():
     ap.add_argument("--n-workers", type=int, default=8, help="parallel questions")
     ap.add_argument("--build-workers", type=int, default=16, help="parallel LLM calls while building")
     ap.add_argument("--data-root", default=str(DEFAULT_ROOT))
-    ap.add_argument("--cache-root", default=None, help="default ./medmem_cache_<model>[_paper]")
+    ap.add_argument("--cache-root", default=None, help="default ./cache/medmem_<model>[_paper]")
     ap.add_argument("--results-dir", default=None, help="default results/medmem_<model>[_paper]")
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--no-score", action="store_true", help="skip MedMemoryBench scoring")

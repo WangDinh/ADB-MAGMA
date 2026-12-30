@@ -21,7 +21,7 @@ Deviations from the benchmark:
 - The benchmark's own harness gives each method a **prompt chosen by the gold question type**; our runs don't, so
   numbers are stricter than and not directly comparable to its published baselines.
 
-## Baseline results (MedMemoryBench metric)
+## Baseline results (2026-12-01) [V]
 
 | Type | n | Shipped | Paper mode |
 |---|---|---|---|
@@ -43,7 +43,7 @@ Deviations from the benchmark:
 - 9 shipped answers (0 paper) failed because the prompt exceeded 32,768 tokens (see variant `_fit` below).
 - Router: predicted category 4 (single-hop) for 1,493 / 1,986 questions, 1 for 307, 2 for 182, 3 for 4.
 
-## Findings
+## Findings (2026-12-01)
 
 1. **Overall tie (0.223 vs 0.227).** Paper mode is better at exact facts and multiple choice (+0.05, +0.04), shipped
    at dates (+0.05) and clinical reasoning (+0.04).
@@ -65,7 +65,7 @@ Answer-only re-runs on the cached graphs (`--answer-only`), so retrieval is iden
 | shipped `_fit` | `--redo-errors-from <baseline>`: re-answer only the 9 failed answers, trimming the context on overflow | `results/medmem_Qwen_Qwen2_5_7B_Instruct_fit/` |
 | `_freeform_fit` (both configs) | `--free-form --fit-context`: one shared prompt for every question (short answer for facts, 2–5 sentence doctor reply when the patient asks for advice — decided by the model from the question text), no answer truncation | `results/medmem_Qwen_Qwen2_5_7B_Instruct[_paper]_freeform_fit/` |
 
-### Results (MedMemoryBench metric)
+### Results (2026-12-02) [V]
 
 | Type | n | Shipped | Shipped `_fit` | Shipped free-form | Paper free-form |
 |---|---|---|---|---|---|
@@ -106,6 +106,9 @@ Both configs ran concurrently on one RTX 5090 sharing one vLLM server.
 Wall clock 14:40 → 22:56 (8.3 h) for both.
 
 ## Caveats
+
+- The graph caches (then `medmem_cache_<model>[_paper]/`, now under `cache/`) were deleted on 2026-12-15; `--answer-only` reruns
+  need a rebuild first (~8.3 h for both configs together). Result JSONs in `results/medmem_*` are kept.
 
 - One run per config; Qwen-7B is both answerer and judge.
 - Pruning approximates incremental building (see Protocol).

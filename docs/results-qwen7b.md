@@ -12,7 +12,7 @@ all 10 conversations, all 5 categories, 1,986 questions; one run each, temperatu
 | B — shipped, no leakage | `--no-gold-category --best-of-n 1` (same graphs as A) |
 | C — paper version | `--paper-mode` |
 
-## LLM-judge score
+## LLM-judge score (2026-11-26) [V]
 
 | | Multi-hop | Temporal | Open-dom. | Single-hop | Adversarial | **Overall** | "Not found" rate |
 |---|---|---|---|---|---|---|---|
@@ -25,7 +25,7 @@ all 10 conversations, all 5 categories, 1,986 questions; one run each, temperatu
 Other metrics (overall): F1 A 0.442 / B 0.227 / C 0.438; BLEU-1 A 0.218 / B 0.011 / C 0.190
 (B's BLEU-1 near zero is unexplained — not investigated yet).
 
-## Findings
+## Findings (2026-11-26)
 
 1. **The shipped code's headline number depends on gold labels (A → B: 0.680 → 0.460).**
    Almost all of the drop is adversarial (0.969 → 0.047, 411 of 446 questions lost): the shipped pipeline only
@@ -49,7 +49,7 @@ Other metrics (overall): F1 A 0.442 / B 0.227 / C 0.438; BLEU-1 A 0.218 / B 0.01
    heuristic; paper = 419 events + 494 entity nodes, 4,388 links incl. 834 LLM-inferred causal edges.
    Paper build is ~10× faster here only because it parallelizes LLM calls (51 min vs ~6.5 h for the whole run).
 
-## Why the paper version loses on temporal / open-domain (hypotheses, untested)
+## Why the paper version loses on temporal / open-domain (hypotheses, partly tested)
 
 **Retrieval is not the cause** (checked 2026-12-01, `notebooks/01_explore_repo.ipynb` §5, LLM-free): on
 conversation 0's 150 non-adversarial questions, the share of gold evidence turns in the context handed to the LLM
@@ -65,6 +65,10 @@ is **0.737 for paper mode vs 0.653 for shipped** (temporal 0.89 vs 0.87, open-do
   vs 22 % of questions actually being adversarial).
 - **Router mistakes** give the wrong per-category instruction in both B and C.
 
+Note (2026-12-02): on MedMemoryBench a shared free-form prompt removed paper mode's abstention (45 % → 0.1 % "not
+found") and turned a tie into a clear paper-mode win (0.366 vs 0.308; [results-medmemorybench.md](results-medmemorybench.md)).
+This supports the answer-prompt hypothesis [I for LoCoMo: not yet rerun there].
+
 ## Caveats
 
 - Qwen-7B is also the judge; absolute numbers aren't comparable to the paper's gpt-4o-mini judge.
@@ -72,7 +76,7 @@ is **0.737 for paper mode vs 0.653 for shipped** (temporal 0.89 vs 0.87, open-do
 - Paper mode fills unspecified parameters (γ, beam width, thresholds) — see [paper-mode.md](paper-mode.md).
 - Any fix chosen *after* seeing these results (e.g. adding resolved dates) must be reported as a separate variant.
 
-## Possible next steps
+## Possible next steps (moved to [plan.md](plan.md), 2026-12-15)
 
 - Paper-mode variant with resolved dates in `<t:>` lines; variant with a softer prompt for open-domain.
 - Give the shipped code a label-free adversarial check (run `validate_adversarial_answer` on every question)

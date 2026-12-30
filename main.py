@@ -27,7 +27,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 class TRGSystem:
-    def __init__(self, model="gpt-4o-mini", embedding_model="minilm", cache_dir="./cache"):
+    def __init__(self, model="gpt-4o-mini", embedding_model="minilm", cache_dir="./cache/main"):
         self.model = model
         self.embedding_model = embedding_model
         self.cache_dir = Path(cache_dir)
@@ -145,7 +145,7 @@ def main():
     parser.add_argument('--model', default='gpt-4o-mini', help='LLM model')
     parser.add_argument('--embedding-model', default='minilm',
                        choices=['minilm', 'openai'], help='Embedding model')
-    parser.add_argument('--cache-dir', default='./cache', help='Cache directory')
+    parser.add_argument('--cache-dir', default='./cache/main', help='Cache directory')
 
     args = parser.parse_args()
 

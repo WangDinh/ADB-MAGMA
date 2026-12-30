@@ -462,9 +462,9 @@ def main():
         if args.cache_dir == "./locomo_trg_fixed":
             # User didn't specify custom cache dir, use auto-naming with model name
             if args.use_episodes:
-                cache_dir = f"./locomo_trg_episodes_{model_name_normalized}/sample{sample_id}{embedding_suffix}"
+                cache_dir = f"./cache/locomo_episodes_{model_name_normalized}/sample{sample_id}{embedding_suffix}"
             else:
-                cache_dir = f"./locomo_trg_cache_{model_name_normalized}/sample{sample_id}{embedding_suffix}"
+                cache_dir = f"./cache/locomo_{model_name_normalized}/sample{sample_id}{embedding_suffix}"
             print(f"Auto cache directory: {cache_dir}")
             print(f"Embedding model: {args.embedding_model}")
         else:

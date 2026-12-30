@@ -65,8 +65,6 @@ docs/_build/
 docs/_static/
 docs/_templates/
 
-# Run logs and built-memory caches (large, regenerable)
+# Run logs (built-memory caches live in cache/, ignored above)
 logs/
-medmem_cache_*/
-medmem_pilot_cache*/
 
